@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ollama Models Manager</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2.2.0/dist/chartjs-plugin-datalabels.min.js"></script>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<div class="nav">
+  <button class="active" data-tab="dashboard">模型总览</button>
+  <button data-tab="models">模型管理</button>
+  <button data-tab="vendors">供应商管理</button>
+  <button data-tab="settings">系统配置</button>
+</div>
+
+<div id="page-vendors" class="page">
+  <div class="toolbar">
+    <button class="btn-primary" onclick="showVendorForm()">新增供应商</button>
+  </div>
+  <div class="table-wrap">
+    <table id="vendor-table">
+      <thead><tr id="vendor-thead">
+        <th style="width:3em;text-align:center">#</th><th data-sort="name">名称<span class="sort-icon">▲▼</span></th><th data-sort="baseUrl">地址<span class="sort-icon">▲▼</span></th><th>备注</th><th data-sort="modelCount">模型数量<span class="sort-icon">▲▼</span></th><th data-sort="uniqueCount">实体模型<span class="sort-icon">▲▼</span></th><th data-sort="uniqueModelCount">孤本模型<span class="sort-icon">▲▼</span></th><th data-sort="latestCount">最新模型<span class="sort-icon">▲▼</span></th><th data-sort="createdAt">新增时间<span class="sort-icon">▲▼</span></th><th data-sort="updatedAt">修改时间<span class="sort-icon">▲▼</span></th><th>操作</th>
+      </tr></thead>
+      <tbody id="vendor-tbody"></tbody>
+    </table>
+  </div>
+</div>
+
+<div id="page-models" class="page">
+  <div class="filters" id="model-filters">
+    <div class="filter-row">
+      <div class="combo" id="vendor-combo">
+        <input id="filter-vendor" placeholder="供应商" autocomplete="off">
+        <div class="combo-drop" id="vendor-combo-drop"></div>
+      </div>
+      <input id="filter-source" placeholder="来源">
+      <input id="filter-model" placeholder="标识">
+      <div class="combo" id="family-combo">
+        <input id="filter-family" placeholder="家族" autocomplete="off">
+        <div class="combo-drop" id="family-combo-drop"></div>
+      </div>
+      <input id="filter-name" placeholder="简称">
+      <div class="combo" id="tag-combo">
+        <input id="filter-tag" placeholder="标签" autocomplete="off">
+        <div class="combo-drop" id="tag-combo-drop"></div>
+      </div>
+      <input id="filter-digest" placeholder="签名(12位)" maxlength="12">
+      <input id="filter-series" placeholder="系列">
+    </div>
+    <div class="filter-row">
+      <div class="combo" id="quant-combo">
+        <input id="filter-quant" placeholder="量化" autocomplete="off">
+        <div class="combo-drop" id="quant-combo-drop"></div>
+      </div>
+      <input id="filter-context" placeholder="上下文(K)" style="max-width:8em">
+      <div class="combo" id="cap-combo">
+        <input id="filter-capability" placeholder="能力" autocomplete="off">
+        <div class="combo-drop" id="cap-combo-drop">
+          <label class="cap-completion"><input type="checkbox" data-cap="completion"> completion</label>
+          <label class="cap-vision"><input type="checkbox" data-cap="vision"> vision</label>
+          <label class="cap-tools"><input type="checkbox" data-cap="tools"> tools</label>
+          <label class="cap-thinking"><input type="checkbox" data-cap="thinking"> thinking</label>
+          <label class="cap-embedding"><input type="checkbox" data-cap="embedding"> embedding</label>
+          <label class="cap-audio"><input type="checkbox" data-cap="audio"> audio</label>
+        </div>
+      </div>
+      <div class="el-date-range-picker" id="el-date-range-picker">
+        <input type="text" id="date-range-input" placeholder="选择日期范围" readonly>
+        <div class="date-picker-popup" id="date-picker-popup">
+          <div class="picker-header">
+            <span class="nav-btn" onclick="datePickerPrevYear()">«</span>
+            <span class="nav-btn" onclick="datePickerPrevMonth()">‹</span>
+            <span class="picker-title" id="picker-title"></span>
+            <span class="nav-btn" onclick="datePickerNextMonth()">›</span>
+            <span class="nav-btn" onclick="datePickerNextYear()">»</span>
+          </div>
+          <div class="week-header">
+            <span>日</span><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span>
+          </div>
+          <div class="days-grid" id="days-grid"></div>
+          <div class="quick-select">
+            <span onclick="quickSelectDate('thisMonth')">本月</span>
+            <span onclick="quickSelectDate('lastMonth')">上月</span>
+            <span onclick="quickSelectDate('thisYear')">今年</span>
+            <span onclick="quickSelectDate('lastYear')">去年</span>
+          </div>
+        </div>
+        <input type="hidden" id="filter-date-from">
+        <input type="hidden" id="filter-date-to">
+      </div>
+      <div class="range-group" style="position:relative">
+        <span style="cursor:pointer;user-select:none" onclick="toggleParamMode()" title="点击切换单/双滑块">参数:</span>
+        <div class="dual-range">
+          <div class="dual-track"></div>
+          <div class="dual-fill" id="param-fill"></div>
+          <input type="range" id="filter-param-min" min="0" max="50" value="0">
+          <input type="range" id="filter-param-max" min="0" max="50" value="30">
+        </div>
+        <input id="param-range-label" value="0~30B" class="fw-range-label">
+      </div>
+      <div class="range-group" style="position:relative">
+        <span style="cursor:pointer;user-select:none" onclick="toggleSizeMode()" title="点击切换单/双滑块">大小:</span>
+        <div class="dual-range">
+          <div class="dual-track"></div>
+          <div class="dual-fill" id="size-fill"></div>
+          <input type="range" id="filter-size-min" min="0" max="50" value="0">
+          <input type="range" id="filter-size-max" min="0" max="50" value="30">
+        </div>
+        <input id="size-range-label" value="0~30GB" class="fw-range-label">
+      </div>
+
+    </div>
+  </div>
+  <div class="toolbar">
+    <button onclick="showBatchExtend()">批量扩展</button>
+    <button onclick="showFullExtend()">全量扩展</button>
+    <span style="flex:1"></span>
+    <button onclick="renderModels()" class="btn-primary">查询模型</button>
+    <button onclick="resetFilters()">重置条件</button>
+  </div>
+  <div class="table-wrap">
+    <table id="model-table">
+      <thead><tr id="model-thead">
+        <th style="width:3em;text-align:center">#</th>
+        <th data-sort="vendorName">供应商<span class="sort-icon">▲▼</span></th>
+        <th data-sort="source">来源<span class="sort-icon">▲▼</span></th>
+        <th data-sort="model">标识<span class="sort-icon">▲▼</span></th>
+        <th data-sort="series">系列<span class="sort-icon">▲▼</span></th>
+        <th data-sort="family">家族<span class="sort-icon">▲▼</span></th>
+        <th data-sort="name">简称<span class="sort-icon">▲▼</span></th>
+        <th data-sort="tag">标签<span class="sort-icon">▲▼</span></th>
+        <th data-sort="parameterSize">参数<span class="sort-icon">▲▼</span></th>
+        <th data-sort="size">大小<span class="sort-icon">▲▼</span></th>
+        <th data-sort="quantizationLevel">量化<span class="sort-icon">▲▼</span></th>
+        <th data-sort="digest">签名<span class="sort-icon">▲▼</span></th>
+        <th data-sort="modifiedAt">修改时间<span class="sort-icon">▲▼</span></th>
+        <th data-sort="contextLength">上下文<span class="sort-icon">▲▼</span></th><th data-sort="capabilities">能力<span class="sort-icon">▲▼</span></th><th>操作</th>
+      </tr></thead>
+      <tbody id="model-tbody"></tbody>
+    </table>
+  </div>
+  <div style="margin-top:8px;font-size:13px;color:var(--text-muted)">共 <span id="model-count">0</span> 条</div>
+</div>
+
+<div id="page-dashboard" class="page active">
+  <div class="cards" id="dash-cards"></div>
+  <div class="dash-charts">
+    <div class="chart-wrap">
+      <h4>各供应商模型数量</h4>
+      <div class="chart-controls" id="ctl-model-count">
+        <button class="active" data-chart="pie">饼图</button>
+        <button data-chart="bar">棒图</button>
+        <button data-chart="table">表格</button>
+      </div>
+      <div class="chart-box" id="chart-model-count"><canvas></canvas></div>
+      <div class="chart-table-box" id="table-model-count" style="display:none"></div>
+    </div>
+    <div class="chart-wrap">
+      <h4>各供应商实体模型数量</h4>
+      <div class="chart-controls" id="ctl-unique-count">
+        <button class="active" data-chart="pie">饼图</button>
+        <button data-chart="bar">棒图</button>
+        <button data-chart="table">表格</button>
+      </div>
+      <div class="chart-box" id="chart-unique-count"><canvas></canvas></div>
+      <div class="chart-table-box" id="table-unique-count" style="display:none"></div>
+    </div>
+    <div class="chart-wrap">
+      <h4>各供应商最新模型数量</h4>
+      <div class="chart-controls" id="ctl-latest-count">
+        <button class="active" data-chart="pie">饼图</button>
+        <button data-chart="bar">棒图</button>
+        <button data-chart="table">表格</button>
+      </div>
+      <div class="chart-box" id="chart-latest-count"><canvas></canvas></div>
+      <div class="chart-table-box" id="table-latest-count" style="display:none"></div>
+    </div>
+  </div>
+</div>
+
+<div id="page-settings" class="page">
+  <h2>系统配置</h2>
+  <div class="settings-section">
+    <h3>大小显示</h3>
+    <div class="settings-row">
+      <label>模型大小单位</label>
+      <div class="settings-radio-group" id="settings-size-mode">
+        <input type="radio" name="settingsSize" id="sSizeB" value="B">
+        <label for="sSizeB">字节 (B)</label>
+        <input type="radio" name="settingsSize" id="sSizeMB" value="MB">
+        <label for="sSizeMB">兆字节 (MB)</label>
+        <input type="radio" name="settingsSize" id="sSizeDynamic" value="dynamic">
+        <label for="sSizeDynamic">动态单位</label>
+      </div>
+      <span style="font-size:12px;color:var(--text-muted);margin-left:8px" id="settings-size-preview"></span>
+    </div>
+    <div style="margin-top:12px;font-size:13px;color:var(--text-muted);padding:8px 12px;background:#f8fafc;border-radius:var(--radius)">
+      <strong>说明：</strong>动态单位模式下，大小 ≥ 1GB 时以 GB 显示（整数优先，否则保留1位小数），否则以 MB 显示（整数）。
+    </div>
+  </div>
+  <div class="settings-section">
+    <h3>上下文显示</h3>
+    <div class="settings-row">
+      <label>上下文长度单位</label>
+      <div class="settings-radio-group" id="settings-context-mode">
+        <input type="radio" name="settingsContext" id="ctxB" value="B">
+        <label for="ctxB">字节 (B)</label>
+        <input type="radio" name="settingsContext" id="ctxKB" value="KB">
+        <label for="ctxKB">千字节 (KB)</label>
+      </div>
+      <span style="font-size:12px;color:var(--text-muted);margin-left:8px" id="settings-context-preview"></span>
+    </div>
+  </div>
+  <div class="settings-section">
+    <h3>能力筛选</h3>
+    <div class="settings-row">
+      <label>多选组合逻辑</label>
+      <div class="settings-radio-group" id="settings-cap-logic">
+        <input type="radio" name="settingsCapLogic" id="capLogicAnd" value="and">
+        <label for="capLogicAnd">与（同时包含）</label>
+        <input type="radio" name="settingsCapLogic" id="capLogicOr" value="or">
+        <label for="capLogicOr">或（任一能力）</label>
+      </div>
+    </div>
+    <div style="margin-top:12px;font-size:13px;color:var(--text-muted);padding:8px 12px;background:#f8fafc;border-radius:var(--radius)">
+      <strong>说明：</strong>选择多个能力时，“与”要求模型同时包含全部所选能力；“或”只需包含其中任意一个能力。默认“与”。
+    </div>
+  </div>
+  <div class="settings-section">
+    <h3>刷新模式 <span title="勾选后，刷新供应商时会自动批量更新所有模型的扩展信息" style="cursor:help;color:var(--text-muted)">i</span></h3>
+    <div style="display:flex;align-items:center;gap:12px">
+      <label>
+        <input type="checkbox" id="refresh-extend-mode" onchange="saveRefreshExtendMode(this.checked)">
+        关联扩展
+      </label>
+    </div>
+  </div>
+  <div class="settings-section">
+    <h3>字段隐藏</h3>
+    <p style="font-size:12px;color:var(--text-muted);margin:.3em 0 .8em">勾选要显示的字段，取消勾选则隐藏</p>
+    <div id="column-visibility-settings" class="settings-checkbox-group"></div>
+    <div style="margin-top:8px">
+      <button class="btn-sm" onclick="resetColumnVisibility()">重置为默认</button>
+    </div>
+  </div>
+  <div class="settings-section">
+    <h3>数据管理</h3>
+    <p style="font-size:12px;color:var(--text-muted);margin:.3em 0 .8em">导出/导入 IndexedDB 数据</p>
+    <div style="display:flex;gap:12px;flex-wrap:wrap">
+      <button class="btn-primary" onclick="exportVendors()">导出供应商</button>
+      <button class="btn-primary" onclick="exportModels()">导出模型</button>
+      <button onclick="importData()">导入数据</button>
+      <button class="btn-danger" onclick="clearAllData()">清空数据</button>
+    </div>
+    <input type="file" id="data-import-file" accept=".json" style="display:none" onchange="handleFileImport(this)">
+  </div>
+</div>
+
+<div class="modal-overlay" id="modal-vendor">
+  <div class="modal">
+    <h3 id="vendor-form-title">新增供应商</h3>
+    <input type="hidden" id="vendor-id">
+    <div class="form-group"><label>名称</label><input id="vendor-name" placeholder="如 ollama9"></div>
+    <div class="form-group"><label>地址 (baseURL)</label><input id="vendor-url" placeholder="如 http://127.0.0.1:11434"></div>
+    <div class="form-group"><label>备注</label><textarea id="vendor-notes" rows="2"></textarea></div>
+    <div class="form-actions">
+      <button onclick="closeModal('modal-vendor')">取消</button>
+      <button onclick="testVendorForm()">测试</button>
+      <button class="btn-primary" onclick="saveVendorOnly()">保存</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="modal-vendor-detail">
+  <div class="modal">
+    <h3>供应商详情</h3>
+    <div id="vendor-detail-content"></div>
+    <div class="form-actions"><button onclick="closeModal('modal-vendor-detail')">关闭</button></div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="modal-extend">
+  <div class="modal" style="max-width:800px">
+    <h3>扩展信息查询</h3>
+    <div id="extend-progress">
+      <div style="display:flex;justify-content:space-between"><span id="extend-status">准备中...</span><span id="extend-counter">0/0</span></div>
+      <div class="progress-bar"><div class="progress-bar-inner" id="extend-progress-bar"></div></div>
+    </div>
+    <div style="margin-bottom:8px;display:flex;gap:8px">
+      <button id="extend-pause-btn" onclick="toggleExtendPause()">暂停</button>
+      <button id="extend-cancel-btn" class="btn-danger" onclick="cancelExtend()">取消</button>
+    </div>
+    <div class="progress-log" id="extend-log"></div>
+    <div class="form-actions"><button onclick="closeModal('modal-extend')">关闭</button></div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="modal-test-result">
+  <div class="modal">
+    <h3>测试结果</h3>
+    <div id="test-result-log" style="font-family:monospace;padding:12px;background:#1e293b;color:#e2e8f0;border-radius:var(--radius);max-height:200px;overflow-y:auto"></div>
+    <div class="form-actions"><button onclick="closeModal('modal-test-result')">关闭</button></div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="modal-model-detail">
+  <div class="modal">
+    <h3>模型详情</h3>
+    <div id="model-detail-content"></div>
+    <div class="form-actions">
+      <button onclick="refreshModelDetail()">更新模型</button>
+      <button onclick="refreshModelExtend()">更新扩展</button>
+      <button onclick="closeModal('modal-model-detail')">关闭</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script src="app.js"></script>
+</body>
+</html>
